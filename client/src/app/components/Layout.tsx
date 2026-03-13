@@ -1,8 +1,10 @@
 import { Outlet, Link, useLocation } from "react-router";
-import { Moon, Sun, Shield, LogOut, User, Settings, Info, Mail, MessageSquare, History } from "lucide-react";
+import { Moon, Sun, LogOut, User, Settings, Info, Mail, MessageSquare, History } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { Button } from "./ui/button";
 import { useAuth } from "../contexts/AuthContext";
+import logoLight from "../../assets/logo-light.svg";
+import logoDark from "../../assets/logo-dark.svg";
 
 export function Layout() {
   const [isDark, setIsDark] = useState(() => {
@@ -57,8 +59,9 @@ export function Layout() {
           <div className="flex justify-between items-center h-16">
             {/* Logo */}
             <Link to="/" className="flex items-center gap-2 text-xl font-semibold">
-              <div className="w-9 h-9 rounded-lg bg-[#1E3A8A] flex items-center justify-center">
-                <Shield className="w-5 h-5 text-white" />
+              <div className="w-9 h-9 rounded-lg bg-[#1E3A8A] dark:bg-[#0B1222] flex items-center justify-center">
+                <img src={logoLight} alt="TruthChain AI logo" className="w-6 h-6 dark:hidden" />
+                <img src={logoDark} alt="TruthChain AI logo" className="w-6 h-6 hidden dark:block" />
               </div>
               <span className="bg-gradient-to-r from-[#1E3A8A] to-[#10B981] bg-clip-text text-transparent">
                 TruthChain AI

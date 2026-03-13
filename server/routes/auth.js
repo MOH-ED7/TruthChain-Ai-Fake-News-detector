@@ -117,6 +117,52 @@ router.post("/login", async (req, res) => {
   }
 });
 
+router.post("/google", async (req, res) => {
+  try {
+    const { name, email } = req.body;
+    if (!email) {
+      return res.status(400).json({ message: "Email is required." });
+    }
+
+    const normalizedEmail = String(email).toLowerCase().trim();
+    const normalizedName = String(name || "Google User").trim() || "Google User";
+
+    let user = null;
+    try {
+      user = await User.findOne({ email: normalizedEmail });
+    } catch {
+      user = memoryFindUserByEmail(normalizedEmail);
+    }
+
+    if (!user) {
+      const passwordHash = await bcrypt.hash(`google_${Date.now()}_${Math.random()}`, 10);
+      try {
+        user = await User.create({
+          name: normalizedName,
+          email: normalizedEmail,
+          passwordHash,
+          role: "user",
+        });
+      } catch {
+        user = memoryCreateUser({
+          name: normalizedName,
+          email: normalizedEmail,
+          passwordHash,
+          role: "user",
+        });
+      }
+    }
+
+    const token = buildToken(user);
+    return res.status(200).json({
+      token,
+      user: toPublicUser(user),
+    });
+  } catch {
+    return res.status(500).json({ message: "Google login failed." });
+  }
+});
+
 router.get("/me", requireAuth, async (req, res) => {
   try {
     let user = null;

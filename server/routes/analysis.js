@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import express from "express";
 import { Analysis } from "../models/Analysis.js";
+import { User } from "../models/User.js";
 import { optionalAuth, requireAuth } from "../middleware/auth.js";
 import { extractClaimWithGemini } from "../services/geminiService.js";
 import { getSourceCredibility, isReputableDomain } from "../config/trustedDomains.js";
@@ -11,6 +12,8 @@ import {
   memoryListAnalyses,
   memoryRecent,
   memoryStats,
+  memoryClaimLegacyAnalyses,
+  memoryUserCount,
 } from "../store/memoryStore.js";
 
 const router = express.Router();
@@ -273,6 +276,28 @@ function makePreview(title, summary) {
   return candidate.length > 68 ? `${candidate.slice(0, 68).trim()}...` : candidate;
 }
 
+async function claimLegacyAnalyses(userId) {
+  try {
+    const totalUsers = await User.countDocuments({});
+    if (totalUsers !== 1) {
+      return false;
+    }
+    const legacyCount = await Analysis.countDocuments({
+      $or: [{ userId: null }, { userId: { $exists: false } }],
+    });
+    if (!legacyCount) {
+      return false;
+    }
+    await Analysis.updateMany(
+      { $or: [{ userId: null }, { userId: { $exists: false } }] },
+      { $set: { userId } }
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 router.post("/", optionalAuth, async (req, res) => {
   try {
     const { articleText = "", articleUrl = "" } = req.body;
@@ -320,21 +345,29 @@ router.post("/", optionalAuth, async (req, res) => {
     const dateValidity = getDateValidity(publishDate);
 
     const sourceScore = sourceCred.score;
-    const crossSourceScore = cross.crossSourceScore;
+    const crossSourceScore = cross.confirmingSourceCount ? cross.crossSourceScore : 0;
     const claimConsistency = Math.max(0, Math.min(100, claimAI.claimConsistency || 50));
 
-    const confidence = Math.round(
-      0.35 * sourceScore +
-        0.35 * crossSourceScore +
-        0.2 * claimConsistency +
-        0.1 * dateValidity
+    let confidence = Math.round(
+      0.7 * crossSourceScore +
+        0.15 * sourceScore +
+        0.1 * claimConsistency +
+        0.05 * dateValidity
     );
 
-    const final = labelFromScore(confidence);
+    let final = labelFromScore(confidence);
+
+    // External fact-check first: if no confirming sources, cap confidence hard.
+    if (!cross.confirmingSourceCount) {
+      confidence = Math.min(confidence, 20);
+      final = { label: "Likely Fake", type: "fake" };
+    }
 
     const summary =
       final.label === "Likely Fake"
-        ? "Multiple credibility signals indicate this story is likely false or highly unreliable."
+        ? cross.confirmingSourceCount
+          ? "Multiple credibility signals indicate this story is likely false or highly unreliable."
+          : "No external confirmation found. Professional tone alone is not enough to establish credibility."
         : final.label === "Needs Verification"
           ? "Signals are mixed. The story requires additional verification before trusting it."
           : final.label === "Likely Reliable"
@@ -389,11 +422,20 @@ router.get("/", requireAuth, async (req, res) => {
     try {
       const query = { userId: req.user.id };
       entries = await Analysis.find(query).sort({ createdAt: -1 }).limit(limit).lean();
+      if (!entries.length) {
+        const claimed = await claimLegacyAnalyses(req.user.id);
+        if (claimed) {
+          entries = await Analysis.find(query).sort({ createdAt: -1 }).limit(limit).lean();
+        }
+      }
     } catch {
-      entries = memoryListAnalyses({
-        userId: req.user.id,
-        limit,
-      });
+      entries = memoryListAnalyses({ userId: req.user.id, limit });
+      if (!entries.length && memoryUserCount() === 1) {
+        const updated = memoryClaimLegacyAnalyses(req.user.id);
+        if (updated) {
+          entries = memoryListAnalyses({ userId: req.user.id, limit });
+        }
+      }
     }
 
     return res.status(200).json({ items: entries.map(mapAnalysis) });
@@ -543,9 +585,29 @@ router.get("/blockchain", requireAuth, async (req, res) => {
         Analysis.countDocuments({ ...userQuery, resultType: "suspicious" }),
       ]);
       stats = { total, real, fake, suspicious };
+      if (!stats.total) {
+        const claimed = await claimLegacyAnalyses(req.user.id);
+        if (claimed) {
+          entries = await Analysis.find(userQuery).sort({ createdAt: -1 }).limit(limit).lean();
+          const [total2, real2, fake2, suspicious2] = await Promise.all([
+            Analysis.countDocuments(userQuery),
+            Analysis.countDocuments({ ...userQuery, resultType: "real" }),
+            Analysis.countDocuments({ ...userQuery, resultType: "fake" }),
+            Analysis.countDocuments({ ...userQuery, resultType: "suspicious" }),
+          ]);
+          stats = { total: total2, real: real2, fake: fake2, suspicious: suspicious2 };
+        }
+      }
     } catch {
       entries = memoryListAnalyses({ userId: req.user.id, limit });
       stats = memoryStats(req.user.id);
+      if (!stats.total && memoryUserCount() === 1) {
+        const updated = memoryClaimLegacyAnalyses(req.user.id);
+        if (updated) {
+          entries = memoryListAnalyses({ userId: req.user.id, limit });
+          stats = memoryStats(req.user.id);
+        }
+      }
     }
 
     return res.status(200).json({

@@ -36,6 +36,7 @@ async function startServer() {
     console.log("MongoDB connected.");
   } catch (error) {
     console.warn("MongoDB unavailable. Running with in-memory fallback store.");
+    console.warn("MongoDB error:", error?.message || error);
   }
 
   app.listen(env.port, () => {

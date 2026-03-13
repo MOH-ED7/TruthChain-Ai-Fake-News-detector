@@ -24,6 +24,10 @@ export function memoryFindUserById(id) {
   return users.find((u) => u.id === id) || null;
 }
 
+export function memoryUserCount() {
+  return users.length;
+}
+
 export function memoryUpdateUser(id, next) {
   const user = users.find((u) => u.id === id);
   if (!user) {
@@ -55,6 +59,17 @@ export function memoryGetAnalysisById(id) {
 export function memoryListAnalyses({ userId, limit }) {
   const filtered = userId ? analyses.filter((a) => a.userId === userId) : analyses;
   return filtered.slice(0, limit);
+}
+
+export function memoryClaimLegacyAnalyses(userId) {
+  let updated = 0;
+  for (const item of analyses) {
+    if (!item.userId) {
+      item.userId = userId;
+      updated += 1;
+    }
+  }
+  return updated;
 }
 
 export function memoryStats(userId) {

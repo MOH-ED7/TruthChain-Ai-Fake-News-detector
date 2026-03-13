@@ -14,3 +14,10 @@ export function loginRequest(email: string, password: string) {
     body: { email, password },
   });
 }
+
+export function googleLoginRequest(name: string, email: string) {
+  return apiRequest<AuthResponse>("/auth/google", {
+    method: "POST",
+    body: { name, email },
+  });
+}

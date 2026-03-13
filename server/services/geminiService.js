@@ -66,8 +66,11 @@ export async function extractClaimWithGemini(articleText) {
 }
 Rules:
 - claimConsistency is 0-100 and measures internal plausibility/consistency only.
+- Do NOT award points for sophisticated tone or jargon unless specific sources/journals are verified in the text.
 - Do NOT provide fake/real final verdict.
 - reasoning should have 3-6 concise points.
+Context:
+- Use the current system date at analysis time. Some chaotic real-world events may be ongoing; do not mark them as disjointed solely due to complexity.
 
 Article:\n${articleText}`;
 

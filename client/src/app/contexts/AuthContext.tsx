@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, ReactNode, useEffect } from "react";
 import { clearStoredToken, getStoredToken, storeToken } from "../services/api";
-import { loginRequest, signupRequest } from "../services/authService";
+import { googleLoginRequest, loginRequest, signupRequest } from "../services/authService";
 import type { User } from "../types/auth";
 import { firebaseAuth, googleProvider } from "../config/firebase";
 import { signInWithPopup } from "firebase/auth";
@@ -73,15 +73,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const result = await signInWithPopup(firebaseAuth, googleProvider);
     const firebaseUser = result.user;
 
-    const googleUser: User = {
-      id: firebaseUser.uid,
-      name: firebaseUser.displayName || "Google User",
-      email: firebaseUser.email || "",
-      role: "user",
-    };
+    if (!firebaseUser.email) {
+      throw new Error("Google account email is required.");
+    }
 
-    setStoredUser(googleUser);
-    setUser(googleUser);
+    const response = await googleLoginRequest(
+      firebaseUser.displayName || "Google User",
+      firebaseUser.email
+    );
+    storeToken(response.token);
+    setStoredUser(response.user);
+    setUser(response.user);
     return true;
   };
 
